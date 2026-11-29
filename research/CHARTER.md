@@ -32,6 +32,31 @@ Agentは次を行えない。
 
 本番反映とmergeは、常に人間の明示承認を必要とする。
 
+### 2.1 人間承認済みPRの操作代行
+
+人間の判断と機械的なGitHub操作を分離する。これは自律merge権限ではなく、個別PRの差分をレビューした人間が明示的に指示した場合の限定的な操作代行である。本節を含むgovernance PRは人間本人がレビューしてmainへマージするまで発効しない。未mergeのbranch、本節の提案、チャット指示のみ、CI成功のみから権限を推論してはならない。
+
+**適用範囲。** 既存研究契約で準備・変更が許可された研究用・文書用PR、及び既存の正本台帳に関する案件別PRの操作代行を許可する。ただし、そのPRが従前の準備・実行・レビュー条件を満たさなければならない。「人間merge」と定める既存の手順について、本節の対象に限り、人間本人のレビュー・明示承認とその指示による操作代行を同等に扱う。root-of-trust、承認者、実行器・実データ権限、branch protection、本番・BUY・注文・通知・credentialの変更は対象外とし、人間本人の操作を要求する。
+
+初期の明示的な例外は次に限定する。
+- PR #59：`docs/research/data_acquisition_v1_design.md` の制度設計のみ。
+- PR #60：レビュー済みの架空データ準備専用の取得経路実装に限る。許可される変更パスは `.gitattributes`、`AGENTS.md`、`docs/research/data_acquisition_prepare_v1.md`、`research/DATA_ACQUISITION_V1_ACTIVATION.json`、`research/schemas/race_data_acquisition_proposal_v1.schema.json`、`scripts/research/race_data_acquisition_contract.py`、`scripts/research/summarize_experiment.py`、`scripts/research/update_registry.py`、`tests/research/test_data_acquisition_prepare.py`、`tests/research/test_registry_jsonl.py`。この例外は差分レビューを代替せず、両有効化flagがfalseで、実取得・RUNNING・実行権限を追加せず、本節を弱めないことを再確認する。設計の#59を先に確定する。
+- 上記経路の後続の架空準備有効化PRは、既存の隔離・全経路共通台帳の確認を人間が行った証拠があり、`research/DATA_ACQUISITION_V1_ACTIVATION.json` の `synthetic_prepare_enabled` をfalseからtrueへ変更するだけの場合に限る。実データflagはfalseのままとする。
+
+**人間による個別承認。** 対象repoを `kazuponbaseball-cell/keiba_ai_project`、baseを `main` に固定し、同一repoのPRを1件ずつ扱う。Codexは対象PRのURL、差分・変更パス、全桁のhead SHAと最新main SHA、チェック状況、許可するマージ方式（merge/squash/rebaseのいずれか）、残るリスクを示す。人間本人がレビューし、当該PRの会話欄に以下の1行を自分で投稿する。
+
+```text
+APPROVED_TO_MERGE_PR <head_sha> <base_sha> <merge_method>
+```
+
+承認は記載したPRのそのhead/baseの組と方式だけに有効である。GitHub上の当該PRコメントを直接取得し、未編集、削除・撤回なし、最新差分の提示後の投稿、comment authorのtypeがUserかつcurrent mainとレビュー基準の `research/APPROVERS.json` で許可された本人（bot・automation等の除外を含む）であることを検証する。チャットでの依頼は操作開始の指示に限り、承認証拠に代用しない。Codex・ChatGPT等が人間の認証情報で承認コメントや人間レビューを代筆投稿することも禁止する。GitHubが要求するレビュー・branch protectionは別途満たす。
+
+**操作直前の確認。** 最新PR、head/base、差分、承認コメント、mainの現行契約を再取得する。必要なCIが対象commitと現在のbaseに対して成功し、未解決の必須チェック・レビュー・競合・取消がないことを確認する。Draft解除は同じ個別承認後に機械的に代行できるが、Readyは承認ではない。Ready後に状態やチェックが変われば再確認する。PRが更新された、mainが動いた、承認が編集・削除・撤回された、権限やチェック結果が不明な場合は操作せず、差分を再提示して新しい承認を待つ。自動ブランチ更新・force・admin bypass・auto-merge・merge queue登録は禁止する。
+
+マージ直前にはGitHubのhead一致条件（例：`gh pr merge --match-head-commit <head_sha>`、REST mergeの`sha`）を使用し、承認された方法で即時の1回の操作だけを行う。head一致はbaseの原子的な固定ではないため、最新mainの再確認に加え、GitHub側の必須最新化・branch protection等、承認された差分を超える競合変更を防止できる条件を確認する。それらの強制を確認できない場合は人間本人のマージへ戻す。PRに承認コメントID、head/base、方式、確認結果と操作の開始・結果を記録し、結果不明・失敗時は再試行せず人間判断へ戻す。成功後にPRのmerged状態とmainの結果commitを取得して報告する。1つの承認を別PR、別head/base、別方式、再試行へ転用しない。同時に複数の代行操作を開始しない。
+
+**研究契約との分離。** 本節はPR操作の人間承認を定めるだけであり、`REGISTRY.jsonl` の新しい研究grantや予測戦略承認ではない。既存のprepare/run/shadow、75点gate、データ取得専用経路の有効化と案件別承認、実データへのアクセス制御、正式BUY停止は全てそのまま維持する。代行マージの成功は、どの実験・実行・本番・購入・注文についても新たな承認を与えない。本節の変更・撤回には人間本人のレビュー・マージが必要であり、代行による自己拡張を禁止する。
+
 ## 3. 研究境界
 
 ```text
@@ -347,7 +372,7 @@ PROPOSED
 
 全状態から契約違反時に`INVALID`へ移行できる。`INVALID`はterminalである。
 
-Registryはappend-only event logとする。`APPROVED_FOR_PRODUCTION`、merge承認、BUY承認はResearch OS v1に存在しない。
+Registryはappend-only event logとする。`APPROVED_FOR_PRODUCTION`、研究lifecycle上のmerge承認、BUY承認はResearch OS v1に存在しない。§2.1の個別PR操作代行の人間承認は、研究lifecycleのgrantとは独立である。
 
 ### 6.1 GitHub-backed approval
 
