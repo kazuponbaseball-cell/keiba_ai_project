@@ -68,6 +68,8 @@ def artifact_text(event: dict[str, Any]) -> str:
 
 
 def gate_result_text(event: dict[str, Any]) -> str:
+    if event.get("gate_kind") == "data_acquisition_v1":
+        return "synthetic preparation only"
     if event.get("gate_kind") == "infrastructure_safety_v1":
         evaluation = event.get("gate_evaluation")
         passed = evaluation.get("passed") if isinstance(evaluation, dict) else False
@@ -137,7 +139,9 @@ def render_summary(events: list[dict[str, Any]], registry_path: Path, experiment
                 "",
                 f"- Latest status: `{md(latest.get('status'))}`",
         ]
-        if latest.get("gate_kind") == "infrastructure_safety_v1":
+        if latest.get("gate_kind") == "data_acquisition_v1":
+            detail_lines.append("- Gate kind: `data_acquisition_v1`; verify merged PREPARING before offline fixture work")
+        elif latest.get("gate_kind") == "infrastructure_safety_v1":
             evaluation = latest.get("gate_evaluation")
             checks = evaluation.get("checks", {}) if isinstance(evaluation, dict) else {}
             passed_count = sum(value is True for value in checks.values()) if isinstance(checks, dict) else 0

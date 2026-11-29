@@ -27,6 +27,17 @@ research branch上で準備・実行できる制度である。本番変更、�
 - 既存dirty worktreeを暗黙にstageしない。commit対象を明示する。
 - 承認に任意の`--actor`や`--human-approved`を使用しない。
 
+## データ取得専用経路の準備
+
+`data_acquisition_v1` はJRA全クラスの出馬表・調教の取得基盤を対象とし、厩舎・騎手は出馬表時点で扱う。
+新馬701は照会条件。初回実取得の対象上限は1レースだが、現versionが認めるのは手製fixtureでの準備だけである。
+mainへのコードmerge、設計採択、CI成功、ローカルのpending eventは個別の承認を与えない。
+人間が隔離済みの架空専用環境と共通台帳を確認し、別のgovernance変更でmainの有効化記録を確定する。
+その後、新しいDAQ案件のcanonical scopeに対するGitHub人間承認と、同じ台帳上の確定済みPREPARINGを
+`--check-preparation` で検証する。実データの受信・読込み、RUNNING、実行器、戦略への供給は権限外。
+既存経路の分類、75点基準、BUY停止、全経路共通のgrant ID消費を維持する。
+[運用手順](docs/research/data_acquisition_prepare_v1.md)
+
 ## 通常strategyの二段階実行承認
 
 ```text

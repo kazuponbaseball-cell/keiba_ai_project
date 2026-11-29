@@ -17,6 +17,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+import race_data_acquisition_contract as acquisition  # noqa: E402
 from scope_contract import (  # noqa: E402
     FULL_SHA256,
     RUN_SCORE_THRESHOLD,
@@ -341,7 +342,14 @@ def load_queue(
 
 
 def load_queue_context(path: Path, root: Path, experiment_id: str) -> dict[str, Any]:
-    """Load legacy ROI queue v2 or explicit infrastructure queue v3."""
+    """DAQ cases have one canonical proposal and no duplicate queue representation."""
+    if experiment_id.startswith("DAQ-"):
+        proposal = acquisition.load_scope(root, experiment_id)
+        return {
+            "gate_kind": acquisition.GATE_KIND,
+            "queue": {}, "proposal_scope": proposal, "proposal_scope_digest": canonical_digest(proposal),
+            "score_components": None, "score_total": None, "policy": None, "policy_sha256": None,
+        }
 
     if not path.is_file():
         raise ValueError(f"queue record not found: {path}")
@@ -412,28 +420,29 @@ def load_queue_context(path: Path, root: Path, experiment_id: str) -> dict[str, 
     }
 
 
-def load_events(path: Path) -> list[dict[str, Any]]:
-    if not path.exists():
-        return []
+def parse_registry_snapshot(content: bytes, path: Path) -> list[dict[str, Any]]:
     events: list[dict[str, Any]] = []
-    with path.open("r", encoding="utf-8") as handle:
-        for line_number, raw in enumerate(handle, start=1):
-            if not raw.strip():
-                continue
-            try:
-                event = strict_json_loads(raw, source=f"{path}:{line_number}")
-            except ValueError as exc:
-                raise ValueError(f"invalid JSONL at {path}:{line_number}: {exc}") from exc
-            if not isinstance(event, dict):
-                raise ValueError(f"registry event at {path}:{line_number} is not an object")
-            if not isinstance(event.get("experiment_id"), str) or not isinstance(
-                event.get("status"), str
-            ):
-                raise ValueError(
-                    f"registry event at {path}:{line_number} lacks experiment_id/status"
-                )
-            events.append(event)
+    for line_number, raw in enumerate(content.decode("utf-8").split("\n"), start=1):
+        if not raw.strip():
+            continue
+        try:
+            event = strict_json_loads(raw, source=f"{path}:{line_number}")
+        except ValueError as exc:
+            raise ValueError(f"invalid JSONL at {path}:{line_number}: {exc}") from exc
+        if not isinstance(event, dict):
+            raise ValueError(f"registry event at {path}:{line_number} is not an object")
+        if not isinstance(event.get("experiment_id"), str) or not isinstance(
+            event.get("status"), str
+        ):
+            raise ValueError(
+                f"registry event at {path}:{line_number} lacks experiment_id/status"
+            )
+        events.append(event)
     return events
+
+
+def load_events(path: Path) -> list[dict[str, Any]]:
+    return parse_registry_snapshot(path.read_bytes(), path) if path.exists() else []
 
 
 def _canonical_registry_bytes(content: bytes, *, label: str) -> bytes:
@@ -479,10 +488,19 @@ def validate_registry_event_chains(events: list[dict[str, Any]]) -> None:
         seen_event_ids.add(event_id)
 
         experiment_id = event["experiment_id"]
+        if (experiment_id.startswith("DAQ-") or event.get("gate_kind") == acquisition.GATE_KIND
+                or event.get("schema_version") == acquisition.EVENT_VERSION):
+            acquisition.validate_event(event)
         sequence = event.get("sequence")
         if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence <= 0:
             raise ValueError(f"registry event {event_id} has an invalid sequence")
         previous = latest_by_experiment.get(experiment_id)
+        if previous and event.get("gate_kind") == acquisition.GATE_KIND:
+            if previous.get("proposal_scope_digest") != event["proposal_scope_digest"]:
+                raise ValueError("acquisition history changed proposal digest")
+            if (event["status"] == "preparing"
+                    and event["revalidated_approval_evidence"] != [previous.get("approval_evidence")]):
+                raise ValueError("acquisition PREPARING must revalidate its exact prepare grant")
         status = normalize_status(str(event.get("status", "")))
         if status not in ALLOWED_STATUSES:
             raise ValueError(f"registry event {event_id} has an unknown status")
@@ -721,7 +739,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--actor",
-        default=getpass.getuser(),
+        default=None,
         help="Audit caller only; never proof of human identity.",
     )
     parser.add_argument("--github-repository", default=DEFAULT_REPOSITORY)
@@ -755,6 +773,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--queue-file", type=Path, default=None)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--check-preparation", action="store_true",
+                        help="Verify a merged acquisition PREPARING state without writing an event.")
     return parser
 
 
@@ -771,10 +791,22 @@ def main(
     parser = build_parser()
     args = parser.parse_args(argv)
     experiment_id = args.experiment_id.strip()
+    acquisition_gate = experiment_id.startswith("DAQ-")
+    if args.check_preparation and not acquisition_gate:
+        parser.error("--check-preparation requires a DAQ preparation case")
     if not SAFE_EXPERIMENT_ID.fullmatch(experiment_id):
         parser.error("experiment_id is not a safe 3-64 character identifier")
     raw_status = args.status.strip()
     status = normalize_status(raw_status)
+    if acquisition_gate:
+        if status not in acquisition.STATUSES or args.execution_kind != "none":
+            parser.error("data_acquisition_v1 permits synthetic preparation only; execution is disabled")
+        if args.check_preparation and (status != "preparing" or args.dry_run):
+            parser.error("--check-preparation requires PREPARING and is read-only")
+        if args.queue_file or args.run_scope_file or args.review_digest or args.artifact or args.notes:
+            parser.error("acquisition accepts only the canonical proposal and preparation evidence")
+        if status != "approved_to_prepare" and (args.issue_number is not None or args.approval_comment_id is not None):
+            parser.error("acquisition approval arguments are valid only at APPROVED_TO_PREPARE")
     if status not in ALLOWED_STATUSES:
         parser.error(
             f"unsupported status {raw_status!r}; allowed: {', '.join(sorted(ALLOWED_STATUSES))}. "
@@ -786,7 +818,12 @@ def main(
         )
     if args.execution_kind == "real-data" and status != "running":
         parser.error("real-data execution is forbidden before RUNNING")
-    actor = args.actor.strip()
+    if acquisition_gate and args.actor is not None:
+        parser.error("acquisition does not accept a caller-supplied actor")
+    if args.actor is None:
+        actor = "data_acquisition_registry" if acquisition_gate else getpass.getuser().strip()
+    else:
+        actor = args.actor.strip()
     if not actor:
         parser.error("--actor must not be blank")
     artifacts = [item.strip() for item in args.artifact]
@@ -821,7 +858,7 @@ def main(
         gate_kind = queue_context["gate_kind"]
         infrastructure_policy = queue_context["policy"]
         infrastructure_policy_sha256 = queue_context["policy_sha256"]
-        events = load_events(registry_path)
+        events = parse_registry_snapshot(registry_snapshot, registry_path)
         validate_registry_event_chains(events)
         validate_approval_grant_history(events)
     except ValueError as exc:
@@ -891,12 +928,17 @@ def main(
     previous_status = normalize_status(str(previous["status"])) if previous else None
     if previous_status not in TRANSITIONS:
         parser.error(f"registry has unknown previous state: {previous_status!r}")
-    if status not in TRANSITIONS[previous_status]:
+    if args.check_preparation and previous_status != "preparing":
+        parser.error("current main must already contain the DAQ PREPARING event")
+    if not args.check_preparation and status not in TRANSITIONS[previous_status]:
         parser.error(
             f"invalid transition for {experiment_id}: {previous_status or '<none>'} -> {status}"
         )
 
-    if infrastructure_gate:
+    if acquisition_gate:
+        if status == "approved_to_prepare" and args.issue_number != proposal_scope["issue_number"]:
+            parser.error("acquisition approval must be on the frozen Issue")
+    elif infrastructure_gate:
         if status == "blocked_score":
             parser.error("infrastructure safety proposals use hard gates, not BLOCKED_SCORE")
         if status == "approved_for_shadow":
@@ -923,7 +965,7 @@ def main(
         for event in history
         if event.get("proposal_scope_digest") is not None
     }
-    if status != "invalid" and prior_scope_digests and prior_scope_digests != {proposal_digest}:
+    if (acquisition_gate or status != "invalid") and prior_scope_digests and prior_scope_digests != {proposal_digest}:
         parser.error("proposal scope changed after approval; use a new experiment ID or reapproval")
 
     if status in APPROVAL_GRANT_STATUSES:
@@ -967,6 +1009,11 @@ def main(
                 remote_content=remote_registry,
                 local_snapshot=registry_snapshot,
             )
+            if acquisition_gate:
+                gate_policy_evidence = acquisition.verify_gate(
+                    provider, proposal_scope, github_trust_evidence["verified_current_main_sha"],
+                    status=status,
+                )
             if infrastructure_gate and status in GITHUB_APPROVAL_CHECK_STATUSES:
                 assert infrastructure_policy is not None
                 policy_content, refreshed_gate_policy_evidence = (
@@ -1149,6 +1196,11 @@ def main(
                 proposal_digest=proposal_digest,
                 current_run_scope_digest=run_scope_digest if status == "running" else None,
             )
+            if acquisition_gate:
+                evidence = revalidated_approval_evidence[0]
+                if evidence["issue_number"] != proposal_scope["issue_number"]:
+                    raise ValueError("prior acquisition grant belongs to another Issue")
+                require_unedited_v3_approval(evidence, expected_type="APPROVED_TO_PREPARE")
             if run_scope_version == ORDINARY_REAL_DATA_RUN_SCHEMA_VERSION:
                 expected_revalidated_types = {
                     "approved_to_run": {"APPROVED_TO_PREPARE"},
@@ -1182,6 +1234,8 @@ def main(
                 approval_keyword="APPROVED_TO_PREPARE",
                 approval_digest=proposal_digest,
             )
+            if acquisition_gate:
+                require_unedited_v3_approval(approval_evidence, expected_type="APPROVED_TO_PREPARE")
         except ValueError as exc:
             parser.error(str(exc))
     elif status == "approved_to_run":
@@ -1272,7 +1326,38 @@ def main(
         and run_scope.get("execution_kind") == "real_data"
     )
     pending_v3_real_receipt = real_data_running
-    if infrastructure_gate:
+    if acquisition_gate:
+        if args.check_preparation:
+            try:
+                acquisition.check_local_plan(root, proposal_scope)
+                verify_github_main_head_unchanged(
+                    provider=provider, repository=DEFAULT_REPOSITORY, base_branch=DEFAULT_BASE_BRANCH,
+                    expected_sha=github_trust_evidence["verified_current_main_sha"],
+                )
+            except ValueError as exc:
+                parser.error(str(exc))
+            print(json.dumps({
+                **acquisition.DENIALS, "preparation_authorized": True, "synthetic_fixture_tests_allowed": True,
+                "gate_kind": gate_kind, "experiment_id": experiment_id, "proposal_scope_digest": proposal_digest,
+                "issue_number": proposal_scope["issue_number"],
+                "prepare_comment_id": revalidated_approval_evidence[0]["comment_id"],
+                "verified_current_main_sha": github_trust_evidence["verified_current_main_sha"],
+                "editable_paths": proposal_scope["profile"]["editable_paths"],
+                "fixture_environment": proposal_scope["profile"]["preparation_environment"],
+            }, indent=2))
+            return 0
+        event = {
+            **acquisition.DENIALS, "schema_version": acquisition.EVENT_VERSION,
+            "gate_kind": gate_kind, "experiment_id": experiment_id, "event_id": str(uuid.uuid4()),
+            "sequence": len(history) + 1, "status": status, "previous_status": previous_status,
+            "previous_event_id": previous["event_id"] if previous else None, "occurred_at": utc_now(),
+            "actor": actor, "proposal_scope_digest": proposal_digest, "github_trust_evidence": github_trust_evidence,
+            "main_registry_evidence": main_registry_evidence, "gate_policy_evidence": gate_policy_evidence,
+            "approval_evidence": approval_evidence, "revalidated_approval_evidence": revalidated_approval_evidence,
+            "human_prepare_approval_recorded": prepare_recorded,
+        }
+        acquisition.validate_event(event)
+    elif infrastructure_gate:
         assert infrastructure_policy is not None
         event = normalize_infrastructure_event(
             {
