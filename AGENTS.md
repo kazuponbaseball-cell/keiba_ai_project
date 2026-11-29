@@ -27,6 +27,17 @@ research branch上で準備・実行できる制度である。本番変更、�
 - 既存dirty worktreeを暗黙にstageしない。commit対象を明示する。
 - 承認に任意の`--actor`や`--human-approved`を使用しない。
 
+## データ取得専用経路の準備
+
+`data_acquisition_v1` はJRA全クラスの出馬表・調教の取得基盤を対象とし、厩舎・騎手は出馬表時点で扱う。
+新馬701は照会条件。初回実取得の対象上限は1レースだが、現versionが認めるのは手製fixtureでの準備だけである。
+mainへのコードmerge、設計採択、CI成功、ローカルのpending eventは個別の承認を与えない。
+人間が隔離済みの架空専用環境と共通台帳を確認し、別のgovernance変更でmainの有効化記録を確定する。
+その後、新しいDAQ案件のcanonical scopeに対するGitHub人間承認と、同じ台帳上の確定済みPREPARINGを
+`--check-preparation` で検証する。実データの受信・読込み、RUNNING、実行器、戦略への供給は権限外。
+既存経路の分類、75点基準、BUY停止、全経路共通のgrant ID消費を維持する。
+[運用手順](docs/research/data_acquisition_prepare_v1.md)
+
 ## 人間承認済みPRの操作代行
 
 [憲章§2.1](research/CHARTER.md#21-人間承認済みprの操作代行)に従う。人間によるレビューと明示的なGitHub承認は省略しない。Codexは対象PRの差分、完全なhead/base SHA、必要なCI、マージ方式を提示し、許可された人間本人が投稿した未編集の `APPROVED_TO_MERGE_PR <head_sha> <base_sha> <merge_method>` を取得して検証する。AIが承認コメントを投稿・編集してはならない。通常のPR操作としてのReady化とマージだけを、本人のその都度の依頼で代行する。承認後の変更・確認不能・失敗時は停止し、承認の使い回しや自動リトライをしない。新規規定自身の発効は人間本人のマージに限る。実験のprepare/run/shadow承認とは独立であり、実データ取得や本番反映を解禁しない。

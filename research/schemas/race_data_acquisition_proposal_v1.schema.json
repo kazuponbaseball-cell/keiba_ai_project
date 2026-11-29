@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JRA all-class race records — synthetic preparation for a one-race pilot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "gate_kind",
+    "scope_version",
+    "experiment_id",
+    "base_commit",
+    "issue_number",
+    "fixture_plan_sha256",
+    "schema_sha256",
+    "profile",
+    "formal_buy",
+    "send_order",
+    "stake"
+  ],
+  "properties": {
+    "gate_kind": {
+      "const": "data_acquisition_v1"
+    },
+    "scope_version": {
+      "const": 1
+    },
+    "experiment_id": {
+      "type": "string",
+      "pattern": "^DAQ-[0-9]{8}-[0-9]{3}$"
+    },
+    "base_commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "issue_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "fixture_plan_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "schema_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "profile": {
+      "const": {
+        "population": "JRA_all_race_classes",
+        "ingest_class_filter": null,
+        "optional_query_fields": ["race_condition_code", "entry_trainer_code", "entry_jockey_code"],
+        "race_limit": 1,
+        "timezone": "Asia/Tokyo",
+        "days_before_race": 21,
+        "records": [
+          "RA",
+          "SE",
+          "HC",
+          "WC"
+        ],
+        "horse_key": "blood_registration_no",
+        "entry_trainer_code": "SE.item20.text5",
+        "entry_jockey_code": "SE.item30.text5",
+        "card_version": "pre_race_type_2",
+        "allowed_columns": [
+          "race_key", "race_date", "race_condition_code", "entry_number", "horse_name",
+          "blood_registration_no", "entry_trainer_code", "entry_jockey_code", "record_kind",
+          "data_kubun", "training_center", "workout_date", "workout_time", "wood_course",
+          "wood_direction", "cumulative_time_tenths", "lap_time_tenths", "coverage_status",
+          "revision_status", "source_available_at", "received_at", "as_of", "payload_sha256"
+        ],
+        "views": [
+          "final_candidate_D-6_D-1",
+          "week_prior_candidate_D-13_D-7",
+          "all_weekends",
+          "eve_hill"
+        ],
+        "inputs": "invented_fixtures_only",
+        "preparation_environment": "offline_no_JV_Link_no_real_data_mounts",
+        "editable_paths": [
+          "src/race_textbook/race_records.py",
+          "tests/race_textbook/test_race_records.py"
+        ],
+        "required_checks": [
+          "source_accuracy_and_coverage",
+          "horse_trainer_and_jockey_identity",
+          "as_of_and_availability",
+          "replay_corrections_and_missingness",
+          "local_only_storage",
+          "reproducibility_and_recovery"
+        ],
+        "live_access": false,
+        "retrospective_access": false
+      }
+    },
+    "formal_buy": {
+      "const": false
+    },
+    "send_order": {
+      "const": false
+    },
+    "stake": {
+      "const": 0
+    }
+  }
+}

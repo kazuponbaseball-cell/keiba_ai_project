@@ -1,0 +1,7 @@
+{
+  "gate_kind": "data_acquisition_v1",
+  "synthetic_prepare_enabled": false,
+  "real_data_execution_allowed": false,
+  "registry_authority": "github_main_registry_v1",
+  "fixture_environment": "offline_no_JV_Link_no_real_data_mounts"
+}

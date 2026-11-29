@@ -276,6 +276,9 @@ class RegistryJsonlTests(unittest.TestCase):
         self.assertIsInstance(event, dict, f"{location} must contain an object")
         assert isinstance(event, dict)
         schema_version = event.get("schema_version")
+        if schema_version == update_registry.acquisition.EVENT_VERSION:
+            update_registry.acquisition.validate_event(event)
+            return
         if schema_version == 3:
             policy, _ = infrastructure_safety_contract.load_gate_policy(
                 ROOT / "research" / "INFRASTRUCTURE_GATE.json"
@@ -313,6 +316,9 @@ class RegistryJsonlTests(unittest.TestCase):
 
     def test_committed_registry_is_valid_jsonl(self) -> None:
         self.assertTrue(REGISTRY_PATH.is_file())
+        events = update_registry.load_events(REGISTRY_PATH)
+        update_registry.validate_registry_event_chains(events)
+        update_registry.validate_approval_grant_history(events)
         for line_number, raw in enumerate(
             REGISTRY_PATH.read_text(encoding="utf-8").splitlines(), start=1
         ):
