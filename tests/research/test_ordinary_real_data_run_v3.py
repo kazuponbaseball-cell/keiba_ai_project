@@ -1594,9 +1594,13 @@ class CompatibilityTests(V3Fixture):
         registry = REPO_ROOT / "research/REGISTRY.jsonl"
         before = registry.read_bytes()
         events = update_registry.load_events(registry)
-        self.assertTrue(events)
+        self.assertTrue(any(event["schema_version"] in {2, 3} for event in events))
         self.assertFalse(any("run_scope_schema_version" in event for event in events))
-        self.assertTrue(all(event["schema_version"] in {2, 3} for event in events))
+        for event in events:
+            if event["schema_version"] == update_registry.acquisition.EVENT_VERSION:
+                update_registry.acquisition.validate_event(event)
+            else:
+                self.assertIn(event["schema_version"], {2, 3})
         self.assertEqual(registry.read_bytes(), before)
 
 
