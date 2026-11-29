@@ -19,7 +19,7 @@ research branch上で準備・実行できる制度である。本番変更、�
 注文、通知、mergeを自律実行する権限ではない。
 
 - `main`へ直接commitしない。research/chore branchとDraft PRを使う。
-- 自動mergeしない。
+- 自動mergeしない。人間が明示承認したPRの操作代行は、現行mainの憲章§2.1の限定条件を全て満たす場合だけ可能。
 - 予測モデル、候補選択、value判定、正式BUYロジック、production pathを
   Research OS基盤PRで変更しない。
 - secret、credential、購入API、通知先を読み書きしない。
@@ -37,6 +37,10 @@ mainへのコードmerge、設計採択、CI成功、ローカルのpending even
 `--check-preparation` で検証する。実データの受信・読込み、RUNNING、実行器、戦略への供給は権限外。
 既存経路の分類、75点基準、BUY停止、全経路共通のgrant ID消費を維持する。
 [運用手順](docs/research/data_acquisition_prepare_v1.md)
+
+## 人間承認済みPRの操作代行
+
+[憲章§2.1](research/CHARTER.md#21-人間承認済みprの操作代行)に従う。人間によるレビューと明示的なGitHub承認は省略しない。Codexは対象PRの差分、完全なhead/base SHA、必要なCI、マージ方式を提示し、許可された人間本人が投稿した未編集の `APPROVED_TO_MERGE_PR <head_sha> <base_sha> <merge_method>` を取得して検証する。AIが承認コメントを投稿・編集してはならない。通常のPR操作としてのReady化とマージだけを、本人のその都度の依頼で代行する。承認後の変更・確認不能・失敗時は停止し、承認の使い回しや自動リトライをしない。新規規定自身の発効は人間本人のマージに限る。実験のprepare/run/shadow承認とは独立であり、実データ取得や本番反映を解禁しない。
 
 ## 通常strategyの二段階実行承認
 
@@ -408,4 +412,4 @@ worktree codeをcommit SHAの代用にしない。
 - Python 3.11/3.12のCIと関連testが成功している。
 - 変更file、exact command、artifact、未確認事項をDraft PRへ記録する。
 - production、BUY、注文、通知、credential関連差分がない。
-- mergeとDraft解除を人間へ残す。
+- mergeとDraft解除は原則人間へ残す。現行mainの憲章§2.1で許可された、明示的な人間承認済みPRの操作代行だけを例外とする。
