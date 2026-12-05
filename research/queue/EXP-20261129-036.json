@@ -1,0 +1,160 @@
+{
+  "schema_version": 2,
+  "experiment_id": "EXP-20261129-036",
+  "title": "Race Textbook Engine 新馬戦の出馬表・調教をローカルに取り込むための提案",
+  "owner": "codex",
+  "created_at": "2026-11-29T04:09:14Z",
+  "status": "blocked_score",
+  "score": {
+    "components": {
+      "independent_information": 0,
+      "racing_mechanism": 0,
+      "outer_oos_failure_evidence": 0,
+      "leakage_safety": 8,
+      "minimal_falsifiability": 10,
+      "acquisition_implementation_cost": 7
+    },
+    "weights": {
+      "independent_information": 25,
+      "racing_mechanism": 20,
+      "outer_oos_failure_evidence": 20,
+      "leakage_safety": 15,
+      "minimal_falsifiability": 10,
+      "acquisition_implementation_cost": 10
+    },
+    "total": 25,
+    "threshold": 75,
+    "threshold_met": false
+  },
+  "proposal_scope": {
+    "experiment_id": "EXP-20261129-036",
+    "title": "Race Textbook Engine 新馬戦の出馬表・調教をローカルに取り込むための提案",
+    "hypothesis": "架空の出馬表と調教から、指定日時に利用可能だった各馬の対象日の調教を、登録番号と暦だけで欠落・誤結合なく再現できる。",
+    "null_hypothesis": "再取込や訂正、同名馬、開催曜日の少なくとも一つで期待集合と異なる。",
+    "racing_mechanism": "出走歴のない馬のレース前調教を観察する。タイムの速さ・本数と着順の関係は評価しない。",
+    "target_population": "初版の対象は中央の新馬戦を模した架空レコード。RAの最若年条件701、出馬表区分2を使う。",
+    "raw_data_sources": [
+      "人が定義した架空のRA/SE/HC/WC型バイト列のみ。公開SDKのフォーマットを参照する。"
+    ],
+    "out_of_scope": [
+      "モデル学習、予測、順位、買い目、通知、注文、ROI。",
+      "実JVデータの読込み・取得・実レースへの適用、TARGETデータベース参照、利用キー操作、JV-Linkの更新・購入・有料API。",
+      "実データ・ログ・DB・利用キーの外部AI、クラウド、同期先、Gitへの転送。"
+    ],
+    "in_scope": [
+      "RACE (RA/SE)、SLOP (HC)、WOOD (WC) の許可項目を取り込む。実装検証の入力は固定長の架空レコードのみ。",
+      "Windows x86 JV-Link 4.9.0を呼ぶローカル取得アダプターの設計。将来の実装は64-bit Pythonから32-bit Windows PowerShellの子プロセスを使用。",
+      "ローカルSQLiteの時点別出馬表・調教、血統登録番号結合、暦日抽出、訂正・削除・再取込の検証。"
+    ],
+    "forbidden_columns": [
+      "finish_position",
+      "market_probability",
+      "odds",
+      "payout",
+      "popularity",
+      "race_lap",
+      "roi",
+      "service_key"
+    ],
+    "allowed_columns": [
+      "blood_registration_no",
+      "cumulative_time_tenths",
+      "data_kubun",
+      "entry_number",
+      "horse_name",
+      "jyo_code",
+      "lap_time_tenths",
+      "payload_sha256",
+      "race_date",
+      "race_key",
+      "received_at",
+      "record_kind",
+      "revision_status",
+      "source_file_time",
+      "training_center",
+      "wood_course",
+      "wood_direction",
+      "workout_date",
+      "workout_time",
+      "youngest_condition_code"
+    ],
+    "expected_changed_paths": [
+      "scripts/race_textbook/read_jv_records_x86.ps1",
+      "src/race_textbook/debut_workouts.py",
+      "tests/race_textbook/test_debut_workouts.py"
+    ],
+    "rejection_gate": [
+      "1件でも誤結合・期待行の差・時点違反・失敗時の部分確定があれば不合格。"
+    ],
+    "lineage_hash_requirements": [
+      "入力版の出所・提供時点・受信時点・SHA-256をローカルで保持。実データ版を外部の作業ログへ書かない。",
+      "訂正と削除の版を記録し、同一バッチ内でレコードと読取位置を一緒に確定する。"
+    ],
+    "stop_conditions": [
+      "本物のJV行、利用キー、未確認の同期先、課金操作、ネットワークが検証に必要になったら停止。",
+      "準備承認がない間は実装・fixture実行とも停止。"
+    ],
+    "data_as_of": "JSTの指定時点までに発行かつローカル受信された版に限定。時刻の根拠がない過去版は使用しない。実データの取得許可はこの提案に含まない。",
+    "chronological_fold_design": {
+      "type": "synthetic_contract_only",
+      "statistical_folds": 0,
+      "reason": "学習・評価を行わない。凍結した架空の暦・時点ケースだけを使う。"
+    },
+    "fold_manifest": {
+      "path": "research/drafts/EXP-20261129-036.fold_manifest.json",
+      "sha256": "38a0c0a2ff937ed7a183d24f39a81327fb73ddb6b9d243e3301ac7c8e44cc11e"
+    },
+    "purge_embargo": {
+      "statistical_folds": 0,
+      "policy": "調教日 < 開催日。提供・受信時点 <= 指定as-of。対象日以外は出さない。"
+    },
+    "primary_metric": {
+      "name": "expected_row_set_equality",
+      "unit": "1出走馬 × 調教識別子 × 期間の集合。調教0件の出走馬も照合する。"
+    },
+    "required_effect": {
+      "all_cases_pass": true,
+      "false_joins": 0,
+      "missing_workouts": 0,
+      "duplicates_within_window": 0
+    },
+    "compute_budget": {
+      "real_rows": 0,
+      "model_fits": 0,
+      "paid_services": 0,
+      "synthetic_test_minutes": 5
+    },
+    "base_commit": "1b6572ad1bcaf3740e9a5e14a1ebe40ebdec97b5",
+    "score_components": {
+      "independent_information": 0,
+      "racing_mechanism": 0,
+      "outer_oos_failure_evidence": 0,
+      "leakage_safety": 8,
+      "minimal_falsifiability": 10,
+      "acquisition_implementation_cost": 7
+    },
+    "formal_buy": false,
+    "send_order": false,
+    "stake": 0,
+    "allowed_variant_count": 1,
+    "allowed_threshold_search_count": 0
+  },
+  "proposal_scope_file": "research/scopes/EXP-20261129-036.proposal.json",
+  "proposal_scope_digest": "bd429f891d278815a585cf7fe3d9ed37c545972c560f5027433ce6362d58b70a",
+  "human_approved_to_prepare": false,
+  "human_approved_to_run": false,
+  "human_approved_for_shadow": false,
+  "automatic_execution_allowed": false,
+  "execution_authorized": false,
+  "production_approved": false,
+  "merge_approved": false,
+  "buy_approved": false,
+  "production_change_allowed": false,
+  "merge_allowed": false,
+  "buy_logic_change_allowed": false,
+  "formal_buy": false,
+  "send_order": false,
+  "stake": 0,
+  "experiment_markdown": "research/experiments/EXP-20261129-036.md",
+  "notes": "本提案は新馬戦のデータ取得・保存・照会を対象とする。既存のペース分析の承認やスコアは引き継がない。\n\n### 取得と保存\n\n公開SDKのJV-Link 4.9系インターフェースとJV-Data 4.9.0.1を基準にする。64ビットPythonはSQLiteと抽出を担当し、32ビットWindows PowerShellがJV-Linkをホストする。将来の取得経路はJVInit、データ種別ごとのJVOpen、JVStatus、JVGets、JVClose。子プロセスのデータ転送は親だけが読むローカルパイプを使う。実接続前にJV-Linkの保存先も確認する。今回の受け入れ試験は偽の供給元を使う。[公式SDK](https://developer.jra-van.jp/t/topic/45)・[インターフェース仕様書](https://jra-van.jp/dlb/sdv/sdk/JV-Link4901.pdf)\n\n| テーブル | レコードと識別子 |\n|---|---|\n| races | RAの開催年・月日・場・回・日目・レース番号を合わせる。最若年条件701の出馬表版を選ぶ。 |\n| entries | SEのレース識別子と10桁の血統登録番号。馬名と馬番は表示項目。同名の別馬、馬番未確定、空・全ゼロの番号の誤結合を防ぐ。 |\n| workouts | HC/WCの種別・トレセン・調教日・時分・血統登録番号。区間・累積時計は0.1秒単位。無計測にNULLを使い、ウッドのコースと回りを保存。 |\n| revisions | 提供版、受信時点、ハッシュ、削除・中止、取込位置。訂正前の時点照会を保ち、失敗時に未完のバッチをロールバックする。 |\n\nRA/SEは蓄積系RACEの区分2を使う。区分1は出走馬名表で馬番が未定の場合があり、区分3以降には成績が入る。指定時点の出馬表版を証明できなければ欠測とする。HC/WCはそれぞれSLOP/WOODで受け取る。固定長の位置をバイト単位で切り出してから文字列を復号する。[JV-Data仕様書](https://jra-van.jp/dlb/sdv/sdk/JV-Data4901.pdf)\n\nSQLite本体、WAL・ジャーナル、作業用ファイルの保存先案は `%LOCALAPPDATA%\\RaceTextbookEngine\\` 配下の専用ディレクトリ。解決後の実パスを確かめ、クラウド同期・共有フォルダへの出力を拒否する。受信データをコンソール、テレメトリ、CIへ流さない。[JRA-VAN利用規約](https://jra-van.jp/info/rule.html)\n\n### 期間と受け入れ条件\n\n日本時間で月曜を週初とし、開催週の2週前・1週前の土日と開催前日を照会する。1頭に複数本あれば全件を残し、調教がない出走馬には0件を示す。月曜開催では前日の日曜に両方のラベルを表示できる。調教本体は一度だけ保存する。架空の土曜・日曜・月曜について、年境界を含む期待日と棄却条件を [試験条件](../drafts/EXP-20261129-036.fold_manifest.json) に固定した。\n\n### 審査状態\n\n現行の通常戦略用の採点では、予測上の独立情報・作用機序・outer OOS根拠はいずれも評価対象外のため0点。時点規則8点、架空期待値との照合10点、導入済み環境での実装コスト7点の計25点。取得実験の有用性や予測性能の評価値ではない。75点未満のため、このdigestに準備承認を付けても実装に移行できない。人間による次の判断は、この種の非予測の取得・観測機能を扱う正式な経路を整備するかどうか。"
+}
